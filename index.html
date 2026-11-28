@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Routine Timer</title>
+<meta name="theme-color" content="#17211E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Routine Timer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+@font-face{font-family:'Big Shoulders Display';font-weight:700 800;font-display:swap;src:url(fonts/big-shoulders-display-latin-800-normal.woff2) format('woff2')}
+@font-face{font-family:'Figtree';font-weight:400;font-display:swap;src:url(fonts/figtree-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Figtree';font-weight:500;font-display:swap;src:url(fonts/figtree-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Figtree';font-weight:600;font-display:swap;src:url(fonts/figtree-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Figtree';font-weight:700;font-display:swap;src:url(fonts/figtree-latin-700-normal.woff2) format('woff2')}
+/* Layout idea: a quiet library of routine cards, each with a timeline strip;
+   running a routine floods the whole screen with the phase color. */
+:root{
+  --bg:#F1F3EE; --surface:#FFFFFF; --ink:#17211E; --muted:#5C6964; --line:#D5DBD4;
+  --work:#D2401F; --rest:#0C7C6D; --prep:#A56A00;
+  --work-bg:#C93A1B; --rest-bg:#0B7466; --prep-bg:#8A5A00; --done-bg:#1B2623; --paused-bg:#141B19;
+  --font-display:'Big Shoulders Display','Arial Narrow',Impact,sans-serif;
+  --font-body:'Figtree',system-ui,-apple-system,'Segoe UI',sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0F1514; --surface:#18201E; --ink:#E8EEEA; --muted:#93A19B; --line:#2B3633;
+    --work:#F0623F; --rest:#2BB5A1; --prep:#E0A93B; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0F1514; --surface:#18201E; --ink:#E8EEEA; --muted:#93A19B; --line:#2B3633;
+  --work:#F0623F; --rest:#2BB5A1; --prep:#E0A93B; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.45}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--rest);outline-offset:2px}
+[hidden]{display:none!important}
+
+.wrap{max-width:760px;margin:0 auto;padding:28px 16px 120px;display:flex;flex-direction:column;gap:22px}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+h1{font-family:var(--font-display);font-weight:800;font-size:2.6rem;line-height:1;margin:0;letter-spacing:.01em;text-transform:uppercase}
+h2{font-size:1.15rem;margin:0;font-weight:700}
+.sub{color:var(--muted);margin:6px 0 0;font-size:.95rem}
+.legend{display:flex;gap:14px;font-size:.85rem;color:var(--muted);align-items:center}
+.legend i{display:inline-block;width:14px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.legend .lw{background:var(--work);height:14px}
+.legend .lr{background:var(--rest);height:7px}
+
+.btn{border:1.5px solid var(--line);background:var(--surface);border-radius:8px;padding:9px 14px;font-weight:600;font-size:.95rem;min-height:42px}
+.btn:hover{border-color:var(--ink)}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.small{padding:6px 10px;min-height:36px;font-size:.88rem}
+.btn.danger{color:var(--work)}
+.btn.icon{width:36px;padding:0;min-height:36px}
+
+.list{display:flex;flex-direction:column;gap:14px}
+.card{background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.card-top{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}
+.card-name{font-weight:700;font-size:1.2rem;overflow-wrap:anywhere}
+.card-meta{color:var(--muted);font-size:.9rem;font-variant-numeric:tabular-nums}
+.card-steps{color:var(--muted);font-size:.9rem;overflow-wrap:anywhere}
+.card-act{display:flex;gap:8px;flex-wrap:wrap}
+.card-act .primary{min-width:110px}
+
+.strip{display:flex;align-items:flex-end;gap:2px;height:18px;width:100%}
+.strip.dense{gap:0}
+.seg{flex-basis:0;min-width:1px;border-radius:2px;position:relative;overflow:hidden}
+.seg.work{height:100%;background:var(--work)}
+.seg.rest{height:50%;background:var(--rest)}
+.seg.prep{height:30%;background:var(--prep)}
+
+/* editor */
+.field{display:flex;flex-direction:column;gap:6px}
+.field label,.lab{font-size:.85rem;font-weight:600;color:var(--muted)}
+input[type=text],input[type=number],textarea{background:var(--surface);border:1.5px solid var(--line);border-radius:8px;padding:9px 10px;min-height:42px;width:100%}
+input[type=number]{width:68px;text-align:right;font-variant-numeric:tabular-nums}
+.steps{display:flex;flex-direction:column;gap:10px}
+.step{background:var(--surface);border:1.5px solid var(--line);border-left-width:8px;border-radius:10px;padding:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.step.work{border-left-color:var(--work)}
+.step.rest{border-left-color:var(--rest)}
+.seg-toggle{display:flex;border:1.5px solid var(--line);border-radius:8px;overflow:hidden}
+.seg-toggle button{border:0;background:transparent;padding:8px 12px;font-weight:600;font-size:.88rem;min-height:38px;color:var(--muted)}
+.seg-toggle button[aria-pressed=true].tw{background:var(--work);color:#fff}
+.seg-toggle button[aria-pressed=true].tr{background:var(--rest);color:#fff}
+.step .name{flex:1 1 150px;min-width:0}
+.dur{display:flex;align-items:center;gap:5px;font-size:.85rem;color:var(--muted)}
+.step-act{display:flex;gap:4px;margin-left:auto}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.opts{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-end}
+.check{display:flex;gap:8px;align-items:center;font-size:.95rem;min-height:42px}
+.check input{width:18px;height:18px}
+.total{font-weight:700;font-variant-numeric:tabular-nums}
+.err{color:var(--work);font-weight:600;font-size:.92rem}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;border-top:1.5px solid var(--line);padding-top:16px}
+
+details{border:1.5px solid var(--line);border-radius:10px;padding:12px 14px}
+summary{font-weight:600;cursor:pointer}
+details .inner{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+details p{margin:0;color:var(--muted);font-size:.92rem;max-width:65ch}
+textarea{min-height:90px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem}
+.note{color:var(--muted);font-size:.88rem;max-width:65ch;margin:0}
+
+/* run screen */
+.run{position:fixed;inset:0;overflow:auto;background:var(--phase);color:#fff;display:flex;flex-direction:column;transition:background-color .35s}
+.run[data-phase=work]{--phase:var(--work-bg)}
+.run[data-phase=rest]{--phase:var(--rest-bg)}
+.run[data-phase=prep]{--phase:var(--prep-bg)}
+.run[data-phase=done]{--phase:var(--done-bg)}
+.run.paused{background:var(--paused-bg);box-shadow:inset 0 0 0 10px var(--phase)}
+.run-top{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px 20px}
+.run-name{font-weight:600;opacity:.9;text-align:center;overflow-wrap:anywhere;min-width:0}
+.ghost{background:rgba(255,255,255,.14);border:1.5px solid rgba(255,255,255,.35);color:#fff;border-radius:8px;padding:8px 12px;font-weight:600;font-size:.9rem;min-height:40px;white-space:nowrap}
+.ghost:hover{background:rgba(255,255,255,.26)}
+.run :focus-visible{outline-color:#fff}
+.run-main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:8px 20px;text-align:center}
+.phase{font-family:var(--font-display);font-weight:800;font-size:clamp(2rem,8vw,4rem);letter-spacing:.08em;line-height:1;text-transform:uppercase}
+.plabel{font-size:1.15rem;font-weight:600;opacity:.92;overflow-wrap:anywhere}
+.time{font-family:var(--font-display);font-weight:800;font-size:clamp(5.5rem,30vw,17rem);line-height:.9;white-space:nowrap}
+.time.long{font-size:clamp(4rem,21vw,13rem)}
+.time .d{display:inline-block;width:.56em;text-align:center}
+.time .c{display:inline-block;width:.24em;text-align:center}
+.meta{display:flex;gap:8px 22px;flex-wrap:wrap;justify-content:center;font-weight:600;font-variant-numeric:tabular-nums}
+.meta.soft{opacity:.85;font-weight:500;font-size:.95rem}
+.run .strip{max-width:640px;height:22px;margin:10px 0 4px}
+.run .seg{background:rgba(255,255,255,.3)}
+.run .seg.rest{height:45%}
+.run .seg.prep{height:28%}
+.run .seg b{position:absolute;left:0;top:0;bottom:0;background:#fff;width:0}
+.run-ctl{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:14px 20px 28px}
+.run-ctl .ghost{min-width:92px;min-height:50px;font-size:1rem}
+.run-ctl .main{background:#fff;color:#17211E;border-color:#fff;min-width:150px}
+.run-ctl .main:hover{background:#fff;opacity:.9}
+.run[data-phase=done] .live-only{display:none}
+.run:not([data-phase=done]) .done-only{display:none}
+
+/* mini bar */
+.mini{position:fixed;left:0;right:0;bottom:0;display:flex;gap:14px;align-items:center;justify-content:space-between;padding:12px 18px;color:#fff;border:0;width:100%;text-align:left;font-weight:600}
+.mini[data-phase=work]{background:var(--work-bg)}
+.mini[data-phase=rest]{background:var(--rest-bg)}
+.mini[data-phase=prep]{background:var(--prep-bg)}
+.mini[data-phase=done],.mini.paused{background:var(--done-bg)}
+.mini .mt{font-family:var(--font-display);font-size:1.9rem;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.mini .ml{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (prefers-reduced-motion: reduce){.run{transition:none}}
+</style>
+</head>
+<body>
+
+<main class="wrap" id="v-library">
+  <div class="head">
+    <div>
+      <h1>Routine Timer</h1>
+      <p class="sub">Build a routine of work and rest steps, save it, and run it any time.</p>
+    </div>
+    <button class="btn primary" data-act="new">New routine</button>
+  </div>
+  <div class="legend" aria-hidden="true"><span><i class="lw"></i>Work</span><span><i class="lr"></i>Rest</span></div>
+  <div class="list" id="list"></div>
+  <p class="note" id="store-note">Routines are saved in this browser on this device.</p>
+  <details>
+    <summary>Back up or move routines</summary>
+    <div class="inner">
+      <p>Copy your routines as text to keep a backup or carry them to another device. Paste that text here to load them.</p>
+      <div class="row"><button class="btn small" data-act="export">Copy all routines</button><span class="note" id="export-msg" role="status"></span></div>
+      <div class="field"><label for="import-text">Routine text</label><textarea id="import-text" spellcheck="false"></textarea></div>
+      <div class="row"><button class="btn small" data-act="import">Load pasted routines</button><span class="note" id="import-msg" role="status"></span></div>
+    </div>
+  </details>
+</main>
+
+<main class="wrap" id="v-editor" hidden>
+  <div class="head"><h1 id="ed-title">New routine</h1></div>
+  <div class="field"><label for="ed-name">Routine name</label><input type="text" id="ed-name" maxlength="60" placeholder="Morning writing block"></div>
+  <div>
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <h2>Steps in one round</h2>
+      <div class="row"><button class="btn small" data-act="add-work">Add work</button><button class="btn small" data-act="add-rest">Add rest</button></div>
+    </div>
+    <div class="steps" id="ed-steps"></div>
+  </div>
+  <div class="opts">
+    <div class="field"><label for="ed-rounds">Rounds</label><input type="number" id="ed-rounds" min="1" max="99" inputmode="numeric"></div>
+    <div class="field"><label for="ed-prep">Get-ready countdown (seconds)</label><input type="number" id="ed-prep" min="0" max="120" inputmode="numeric"></div>
+    <label class="check" for="ed-skip"><input type="checkbox" id="ed-skip">End after the last work step (skip the final rest)</label>
+  </div>
+  <div>
+    <div class="lab" style="margin-bottom:6px">Whole routine</div>
+    <div class="strip" id="ed-strip"></div>
+    <p class="total" id="ed-total" style="margin:8px 0 0"></p>
+  </div>
+  <div class="err" id="ed-err" role="alert" hidden></div>
+  <div class="bar">
+    <div class="row"><button class="btn primary" data-act="save">Save routine</button><button class="btn" data-act="cancel">Cancel</button></div>
+    <button class="btn danger" data-act="del-routine" id="ed-del">Delete routine</button>
+  </div>
+</main>
+
+<section class="run" id="v-run" data-phase="work" hidden>
+  <div class="run-top">
+    <button class="ghost" data-act="to-library">Routines</button>
+    <span class="run-name" id="r-name"></span>
+    <button class="ghost" data-act="sound" id="r-sound">Sound on</button>
+  </div>
+  <div class="run-main">
+    <div class="phase" id="r-phase">Work</div>
+    <div class="plabel" id="r-label"></div>
+    <div class="time" id="r-time" role="timer" aria-label="Time remaining"></div>
+    <div class="meta"><span id="r-round"></span><span id="r-next"></span></div>
+    <div class="strip" id="r-strip"></div>
+    <div class="meta soft"><span id="r-total"></span><span id="r-finish"></span></div>
+  </div>
+  <div class="run-ctl">
+    <button class="ghost live-only" data-act="back">Back</button>
+    <button class="ghost main live-only" data-act="pause" id="r-pause">Pause</button>
+    <button class="ghost live-only" data-act="skip">Skip</button>
+    <button class="ghost live-only" data-act="stop">Stop</button>
+    <button class="ghost main done-only" data-act="again">Run again</button>
+    <button class="ghost done-only" data-act="stop">Close</button>
+  </div>
+</section>
+
+<button class="mini" id="mini" data-act="to-run" hidden>
+  <span class="ml" id="mini-label"></span><span class="mt" id="mini-time"></span>
+</button>
+
+<script>
+(function(){
+'use strict';
+var KEY='routine-timer.routines.v1', RUNKEY='routine-timer.run.v1', SNDKEY='routine-timer.sound.v1';
+var storageOK=true;
+function load(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){storageOK=false;return d}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){storageOK=false;return false}}
+function drop(k){try{localStorage.removeItem(k)}catch(e){}}
+function uid(){return Math.random().toString(36).slice(2,9)}
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function clampInt(v,lo,hi,d){v=parseInt(v,10);if(isNaN(v))return d;return Math.max(lo,Math.min(hi,v))}
+
+function fmt(ms){
+  var s=Math.ceil(ms/1000);if(s<0)s=0;
+  var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;
+  return (h?h+':'+(m<10?'0':'')+m:m)+':'+(x<10?'0':'')+x;
+}
+function fmtLong(sec){
+  var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60,p=[];
+  if(h)p.push(h+' h');if(m)p.push(m+' min');if(s||!p.length)p.push(s+' s');
+  return p.join(' ');
+}
+
+function defaults(){
+  return [
+    {id:uid(),name:'Pomodoro',prep:0,rounds:4,skipLastRest:true,steps:[{id:uid(),type:'work',label:'Focus',sec:1500},{id:uid(),type:'rest',label:'Break',sec:300}]},
+    {id:uid(),name:'Deep work 50 / 10',prep:0,rounds:2,skipLastRest:true,steps:[{id:uid(),type:'work',label:'Deep work',sec:3000},{id:uid(),type:'rest',label:'Walk and water',sec:600}]},
+    {id:uid(),name:'Tabata intervals',prep:10,rounds:8,skipLastRest:true,steps:[{id:uid(),type:'work',label:'Push',sec:20},{id:uid(),type:'rest',label:'Recover',sec:10}]}
+  ];
+}
+function cleanRoutine(r){
+  if(!r||typeof r!=='object'||!Array.isArray(r.steps))return null;
+  var steps=r.steps.map(function(s){
+    if(!s||typeof s!=='object')return null;
+    return {id:uid(),type:s.type==='rest'?'rest':'work',label:String(s.label||'').slice(0,40),sec:clampInt(s.sec,0,86400,0)};
+  }).filter(Boolean);
+  if(!steps.length)return null;
+  return {id:uid(),name:String(r.name||'Untitled routine').slice(0,60),prep:clampInt(r.prep,0,120,0),rounds:clampInt(r.rounds,1,99,1),skipLastRest:!!r.skipLastRest,steps:steps};
+}
+
+var routines=load(KEY,null);
+if(!Array.isArray(routines)){routines=defaults();save(KEY,routines)}
+var sound=load(SNDKEY,true)!==false;
+var run=load(RUNKEY,null);
+var view='library', draft=null, draftIsNew=false;
+
+function buildSeq(r){
+  var s=[],i,j,st,n=r.steps.length;
+  if(r.prep>0)s.push({type:'prep',label:'Get ready',ms:r.prep*1000,round:0});
+  for(i=1;i<=r.rounds;i++)for(j=0;j<n;j++){
+    st=r.steps[j];
+    if(!(st.sec>0))continue;
+    if(r.skipLastRest&&i===r.rounds&&j===n-1&&st.type==='rest'&&n>1)continue;
+    s.push({type:st.type,label:st.label||(st.type==='work'?'Work':'Rest'),ms:st.sec*1000,round:i});
+  }
+  return s;
+}
+function seqTotal(seq){var t=0;seq.forEach(function(x){t+=x.ms});return t}
+function stripHTML(seq,withFill){
+  return seq.map(function(x){return '<span class="seg '+x.type+'" style="flex-grow:'+x.ms+'">'+(withFill?'<b></b>':'')+'</span>'}).join('');
+}
+function setStrip(el,seq,withFill){
+  el.classList.toggle('dense',seq.length>48);
+  el.innerHTML=stripHTML(seq,withFill);
+}
+
+/* ---------- library ---------- */
+function renderLibrary(){
+  var el=$('list');
+  if(!routines.length){el.innerHTML='<div class="card"><div class="card-name">No routines yet</div><div class="card-steps">Choose New routine to build your first one.</div></div>';}
+  else el.innerHTML=routines.map(function(r){
+    var seq=buildSeq(r),total=Math.round(seqTotal(seq)/1000);
+    var steps=r.steps.map(function(s){return esc(s.label||(s.type==='work'?'Work':'Rest'))+' '+fmt(s.sec*1000)}).join(' → ');
+    return '<article class="card"><div class="card-top"><span class="card-name">'+esc(r.name)+'</span><span class="card-meta">'+r.rounds+(r.rounds===1?' round':' rounds')+' · '+fmtLong(total)+'</span></div>'+
+      '<div class="strip'+(seq.length>48?' dense':'')+'">'+stripHTML(seq,false)+'</div>'+
+      '<div class="card-steps">'+steps+'</div>'+
+      '<div class="card-act"><button class="btn primary" data-act="start" data-id="'+r.id+'">Start</button><button class="btn" data-act="edit" data-id="'+r.id+'">Edit</button><button class="btn" data-act="dup" data-id="'+r.id+'">Duplicate</button></div></article>';
+  }).join('');
+  $('store-note').textContent=storageOK?'Routines are saved in this browser on this device.':'This browser is blocking storage, so routines will last only until you close this page. Use the backup below to keep them.';
+}
+function byId(id){for(var i=0;i<routines.length;i++)if(routines[i].id===id)return routines[i];return null}
+
+/* ---------- editor ---------- */
+function openEditor(r){
+  draftIsNew=!r;
+  draft=r?JSON.parse(JSON.stringify(r)):{id:uid(),name:'',prep:0,rounds:4,skipLastRest:true,steps:[{id:uid(),type:'work',label:'Work',sec:1500},{id:uid(),type:'rest',label:'Rest',sec:300}]};
+  $('ed-title').textContent=draftIsNew?'New routine':'Edit routine';
+  $('ed-name').value=draft.name;$('ed-rounds').value=draft.rounds;$('ed-prep').value=draft.prep;$('ed-skip').checked=draft.skipLastRest;
+  $('ed-del').hidden=draftIsNew;resetDel();$('ed-err').hidden=true;
+  renderSteps();show('editor');
+}
+function renderSteps(){
+  $('ed-steps').innerHTML=draft.steps.map(function(s,i){
+    var m=Math.floor(s.sec/60),x=s.sec%60,w=s.type==='work';
+    return '<div class="step '+s.type+'" data-sid="'+s.id+'">'+
+      '<div class="seg-toggle" role="group" aria-label="Step type"><button type="button" class="tw" data-act="type-work" aria-pressed="'+w+'">Work</button><button type="button" class="tr" data-act="type-rest" aria-pressed="'+!w+'">Rest</button></div>'+
+      '<input type="text" class="name" id="lbl-'+s.id+'" data-f="label" maxlength="40" aria-label="Step name" placeholder="Step name" value="'+esc(s.label)+'">'+
+      '<div class="dur"><input type="number" id="min-'+s.id+'" data-f="min" min="0" max="999" inputmode="numeric" aria-label="Minutes" value="'+m+'"><span>min</span><input type="number" id="sec-'+s.id+'" data-f="sec" min="0" max="59" inputmode="numeric" aria-label="Seconds" value="'+x+'"><span>s</span></div>'+
+      '<div class="step-act"><button type="button" class="btn icon" data-act="up" aria-label="Move step up"'+(i===0?' disabled':'')+'>↑</button><button type="button" class="btn icon" data-act="down" aria-label="Move step down"'+(i===draft.steps.length-1?' disabled':'')+'>↓</button><button type="button" class="btn icon danger" data-act="del-step" aria-label="Delete step">✕</button></div></div>';
+  }).join('');
+  renderDraftTotal();
+}
+function renderDraftTotal(){
+  var seq=buildSeq(draft);
+  setStrip($('ed-strip'),seq,false);
+  $('ed-total').textContent=seq.length?'Total '+fmtLong(Math.round(seqTotal(seq)/1000))+' across '+seq.length+(seq.length===1?' step':' steps'):'Add a step with a duration to see the total.';
+}
+function stepOf(el){var row=el.closest('.step');if(!row)return null;var id=row.getAttribute('data-sid');for(var i=0;i<draft.steps.length;i++)if(draft.steps[i].id===id)return {s:draft.steps[i],i:i,row:row};return null}
+var delArmed=false,delTimer=null;
+function resetDel(){delArmed=false;clearTimeout(delTimer);$('ed-del').textContent='Delete routine'}
+
+$('v-editor').addEventListener('input',function(e){
+  var t=e.target;if(!draft)return;
+  if(t.id==='ed-name')draft.name=t.value;
+  else if(t.id==='ed-rounds')draft.rounds=clampInt(t.value,1,99,1);
+  else if(t.id==='ed-prep')draft.prep=clampInt(t.value,0,120,0);
+  else if(t.id==='ed-skip')draft.skipLastRest=t.checked;
+  else{
+    var f=t.getAttribute('data-f'),o=stepOf(t);if(!o)return;
+    if(f==='label')o.s.label=t.value;
+    else{
+      var m=clampInt(o.row.querySelector('[data-f=min]').value,0,999,0),x=clampInt(o.row.querySelector('[data-f=sec]').value,0,59,0);
+      o.s.sec=m*60+x;
+    }
+  }
+  renderDraftTotal();
+});
+
+/* ---------- audio ---------- */
+var ctx=null,bus=null;
+function audioOn(){
+  if(!sound)return null;
+  try{
+    if(!ctx){var A=window.AudioContext||window.webkitAudioContext;if(!A)return null;ctx=new A()}
+    if(ctx.state==='suspended')ctx.resume();
+    return ctx;
+  }catch(e){return null}
+}
+function cancelBeeps(){if(bus){try{bus.gain.value=0;bus.disconnect()}catch(e){}bus=null}}
+function tone(t,f,d,v){
+  try{
+    var o=ctx.createOscillator(),g=ctx.createGain();
+    o.type='sine';o.frequency.value=f;
+    g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(v,t+0.015);g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+    o.connect(g);g.connect(bus);o.start(t);o.stop(t+d+0.05);
+  }catch(e){}
+}
+/* Every upcoming signal is placed on the audio clock ahead of time,
+   so it sounds on schedule even when the tab is in the background. */
+function scheduleBeeps(){
+  cancelBeeps();
+  if(!run||run.paused||run.done||!audioOn())return;
+  try{bus=ctx.createGain();bus.connect(ctx.destination)}catch(e){bus=null;return}
+  var first=Math.max(0,(run.endAt-Date.now())/1000),t=ctx.currentTime+first,i,k,dur,nx;
+  for(i=run.idx;i<run.seq.length&&i<run.idx+300;i++){
+    dur=i===run.idx?first:run.seq[i].ms/1000;
+    if(dur>=4)for(k=3;k>=1;k--)tone(t-k,660,0.12,0.22);
+    nx=run.seq[i+1];
+    if(!nx){tone(t,880,0.25,0.4);tone(t+0.3,880,0.25,0.4);tone(t+0.6,1175,0.7,0.4)}
+    else if(nx.type==='work'){tone(t,988,0.55,0.45)}
+    else{tone(t,523,0.3,0.45);tone(t+0.25,392,0.5,0.45)}
+    if(nx)t+=nx.ms/1000;
+  }
+}
+
+/* ---------- run ---------- */
+var wake=null;
+function wakeOn(){try{if(navigator.wakeLock&&run&&!run.done&&!run.paused&&document.visibilityState==='visible')navigator.wakeLock.request('screen').then(function(w){wake=w}).catch(function(){})}catch(e){}}
+function wakeOff(){try{if(wake){wake.release();wake=null}}catch(e){}}
+function saveRun(){if(run)save(RUNKEY,run);else drop(RUNKEY)}
+
+function startRun(r){
+  var seq=buildSeq(r);if(!seq.length)return;
+  run={rid:r.id,name:r.name,rounds:r.rounds,seq:seq,idx:0,endAt:Date.now()+seq[0].ms,paused:false,left:0,done:false};
+  stripKey='';saveRun();scheduleBeeps();wakeOn();show('run');
+}
+function advance(){
+  if(!run||run.paused||run.done)return;
+  var now=Date.now(),changed=false;
+  while(now>=run.endAt){
+    changed=true;
+    if(run.idx>=run.seq.length-1){run.done=true;break}
+    run.idx++;run.endAt+=run.seq[run.idx].ms;
+  }
+  if(changed){saveRun();if(run.done)wakeOff()}
+}
+function remaining(){return run.done?0:run.paused?run.left:Math.max(0,run.endAt-Date.now())}
+function setStep(i){
+  run.idx=i;var ms=run.seq[i].ms;
+  if(run.paused)run.left=ms;else run.endAt=Date.now()+ms;
+}
+function pauseToggle(){
+  if(!run||run.done)return;
+  if(run.paused){run.endAt=Date.now()+run.left;run.paused=false;scheduleBeeps();wakeOn()}
+  else{run.left=Math.max(0,run.endAt-Date.now());run.paused=true;cancelBeeps();wakeOff()}
+  saveRun();render();
+}
+function skip(){
+  if(!run||run.done)return;
+  if(run.idx>=run.seq.length-1){run.done=true;cancelBeeps();wakeOff()}
+  else{setStep(run.idx+1);scheduleBeeps()}
+  saveRun();render();
+}
+function back(){
+  if(!run||run.done)return;
+  var elapsed=run.seq[run.idx].ms-remaining();
+  setStep(elapsed>3000||run.idx===0?run.idx:run.idx-1);
+  scheduleBeeps();saveRun();render();
+}
+function stopRun(){run=null;cancelBeeps();wakeOff();saveRun();show('library')}
+
+var stripKey='',lastIcon='';
+var PHASE={work:'Work',rest:'Rest',prep:'Get ready',done:'Done'};
+var ICON={work:'#C93A1B',rest:'#0B7466',prep:'#8A5A00',done:'#1B2623'};
+function setIcon(phase){
+  if(phase===lastIcon)return;lastIcon=phase;
+  try{
+    var l=document.querySelector('link[rel=icon]');
+    if(!l){l=document.createElement('link');l.rel='icon';document.head.appendChild(l)}
+    l.href='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="'+(ICON[phase]||'#17211E')+'"/></svg>');
+  }catch(e){}
+}
+function digits(str){
+  var h='';for(var i=0;i<str.length;i++)h+='<span class="'+(str[i]===':'?'c':'d')+'">'+str[i]+'</span>';return h;
+}
+function render(){
+  var mini=$('mini');
+  if(!run){mini.hidden=true;document.title='Routine Timer';setIcon('idle');return}
+  advance();
+  var cur=run.seq[run.idx],phase=run.done?'done':cur.type,left=remaining(),txt=fmt(left);
+  var after=0,i;for(i=run.idx+1;i<run.seq.length;i++)after+=run.seq[i].ms;
+  var totalLeft=run.done?0:left+after;
+  document.title=run.done?'Done · '+run.name:(run.paused?'Paused ':'')+txt+' '+PHASE[phase]+' · '+run.name;
+  setIcon(run.paused?'done':phase);
+
+  if(view==='run'){
+    var v=$('v-run');
+    v.setAttribute('data-phase',phase);v.classList.toggle('paused',run.paused&&!run.done);
+    $('r-name').textContent=run.name;
+    $('r-phase').textContent=run.done?'Done':PHASE[phase]+(run.paused?' · paused':'');
+    $('r-label').textContent=run.done?'Routine finished':(phase==='prep'?'Starting soon':cur.label);
+    var te=$('r-time');
+    if(te.getAttribute('data-t')!==txt){te.setAttribute('data-t',txt);te.innerHTML=digits(txt);te.classList.toggle('long',txt.length>5)}
+    $('r-round').textContent=run.done?'':(cur.round?'Round '+cur.round+' of '+run.rounds:'');
+    var nx=run.seq[run.idx+1];
+    $('r-next').textContent=run.done?'':(nx?'Next: '+nx.label+' '+fmt(nx.ms):'Last step');
+    $('r-total').textContent=run.done?'':fmt(totalLeft)+' left in routine';
+    $('r-finish').textContent=run.done||run.paused?'':'Ends at '+new Date(Date.now()+totalLeft).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+    $('r-pause').textContent=run.paused?'Resume':'Pause';
+    $('r-sound').textContent=sound?'Sound on':'Sound off';
+    var sEl=$('r-strip'),key=run.rid+':'+run.seq.length;
+    if(stripKey!==key){stripKey=key;setStrip(sEl,run.seq,true)}
+    var fills=sEl.querySelectorAll('b');
+    for(i=0;i<fills.length;i++){
+      var p=run.done||i<run.idx?100:i>run.idx?0:100*(1-left/cur.ms);
+      fills[i].style.width=p.toFixed(1)+'%';
+    }
+    mini.hidden=true;
+  }else{
+    mini.hidden=false;mini.setAttribute('data-phase',phase);mini.classList.toggle('paused',run.paused);
+    $('mini-label').textContent=run.done?'Done · '+run.name:PHASE[phase]+(run.paused?' (paused)':'')+' · '+cur.label+' · '+run.name;
+    $('mini-time').textContent=run.done?'':txt;
+  }
+}
+
+function show(v){
+  view=v;
+  $('v-library').hidden=v!=='library';$('v-editor').hidden=v!=='editor';$('v-run').hidden=v!=='run';
+  if(v==='library')renderLibrary();
+  window.scrollTo(0,0);render();
+}
+
+/* ---------- actions ---------- */
+document.addEventListener('click',function(e){
+  var b=e.target.closest('[data-act]');if(!b)return;
+  var act=b.getAttribute('data-act'),id=b.getAttribute('data-id'),r,o,msg;
+  if(ctx&&ctx.state==='suspended'&&sound){try{ctx.resume()}catch(x){}}
+  switch(act){
+    case 'new':openEditor(null);break;
+    case 'edit':r=byId(id);if(r)openEditor(r);break;
+    case 'dup':r=byId(id);if(r){o=JSON.parse(JSON.stringify(r));o.id=uid();o.name=(r.name+' copy').slice(0,60);o.steps.forEach(function(s){s.id=uid()});routines.splice(routines.indexOf(r)+1,0,o);save(KEY,routines);renderLibrary()}break;
+    case 'start':r=byId(id);if(r)startRun(r);break;
+    case 'add-work':draft.steps.push({id:uid(),type:'work',label:'Work',sec:300});renderSteps();break;
+    case 'add-rest':draft.steps.push({id:uid(),type:'rest',label:'Rest',sec:60});renderSteps();break;
+    case 'type-work':case 'type-rest':
+      o=stepOf(b);if(o){var nt=act==='type-work'?'work':'rest',old=o.s.type==='work'?'Work':'Rest';
+        if(!o.s.label||o.s.label===old)o.s.label=nt==='work'?'Work':'Rest';o.s.type=nt;renderSteps()}break;
+    case 'up':o=stepOf(b);if(o&&o.i>0){draft.steps.splice(o.i-1,0,draft.steps.splice(o.i,1)[0]);renderSteps()}break;
+    case 'down':o=stepOf(b);if(o&&o.i<draft.steps.length-1){draft.steps.splice(o.i+1,0,draft.steps.splice(o.i,1)[0]);renderSteps()}break;
+    case 'del-step':o=stepOf(b);if(o){draft.steps.splice(o.i,1);renderSteps()}break;
+    case 'save':
+      if(!buildSeq(draft).length){$('ed-err').textContent='Add at least one step with a time longer than zero.';$('ed-err').hidden=false;break}
+      draft.name=(draft.name||'').trim()||'Untitled routine';
+      r=byId(draft.id);if(r)routines[routines.indexOf(r)]=draft;else routines.unshift(draft);
+      save(KEY,routines);draft=null;show('library');break;
+    case 'cancel':draft=null;show('library');break;
+    case 'del-routine':
+      if(!delArmed){delArmed=true;b.textContent='Select again to delete';delTimer=setTimeout(resetDel,4000);break}
+      r=byId(draft.id);if(r)routines.splice(routines.indexOf(r),1);save(KEY,routines);resetDel();draft=null;show('library');break;
+    case 'pause':audioOn();pauseToggle();break;
+    case 'skip':skip();break;
+    case 'back':back();break;
+    case 'stop':stopRun();break;
+    case 'again':r=byId(run.rid);if(r)startRun(r);else{run.idx=0;run.done=false;run.paused=false;run.endAt=Date.now()+run.seq[0].ms;saveRun();scheduleBeeps();render()}break;
+    case 'to-library':show('library');break;
+    case 'to-run':show('run');break;
+    case 'sound':sound=!sound;save(SNDKEY,sound);if(sound)scheduleBeeps();else cancelBeeps();render();break;
+    case 'export':
+      var text=JSON.stringify(routines.map(function(x){return {name:x.name,prep:x.prep,rounds:x.rounds,skipLastRest:x.skipLastRest,steps:x.steps.map(function(s){return {type:s.type,label:s.label,sec:s.sec}})}}));
+      msg=$('export-msg');
+      var fallback=function(){var ta=$('import-text');ta.value=text;ta.focus();ta.select();msg.textContent='Copying was blocked. The text is in the box below, selected and ready to copy.'};
+      try{navigator.clipboard.writeText(text).then(function(){msg.textContent='Copied '+routines.length+(routines.length===1?' routine.':' routines.')},fallback)}catch(x){fallback()}
+      break;
+    case 'import':
+      msg=$('import-msg');
+      try{
+        var arr=JSON.parse($('import-text').value);if(!Array.isArray(arr))arr=[arr];
+        var ok=arr.map(cleanRoutine).filter(Boolean);
+        if(!ok.length){msg.textContent='No routines found in that text. Paste the text exactly as it was copied.';break}
+        routines=routines.concat(ok);save(KEY,routines);renderLibrary();$('import-text').value='';
+        msg.textContent='Loaded '+ok.length+(ok.length===1?' routine.':' routines.');
+      }catch(x){msg.textContent='That text could not be read. Paste the text exactly as it was copied.'}
+      break;
+  }
+});
+document.addEventListener('keydown',function(e){
+  if(view!=='run'||!run||run.done)return;
+  var tag=e.target.tagName;if(tag==='BUTTON'||tag==='INPUT'||tag==='TEXTAREA')return;
+  if(e.key===' '){e.preventDefault();audioOn();pauseToggle()}
+  else if(e.key==='ArrowRight')skip();
+  else if(e.key==='ArrowLeft')back();
+});
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'){render();wakeOn()}});
+
+if(run&&(!Array.isArray(run.seq)||!run.seq.length||!run.seq[run.idx])){run=null;saveRun()}
+if(run){advance();if(run.done&&Date.now()-run.endAt>3600000){run=null;saveRun()}}
+show(run&&!run.done?'run':'library');
+setInterval(render,200);
+})();
+</script>
+<script>
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
+  window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});
+}
+</script>
+</body>
+</html>
